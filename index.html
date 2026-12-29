@@ -1,0 +1,81 @@
+<!doctype html>
+  <html lang="en">
+  <head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Audio Visualizer Demo</title>
+<style>
+:root { color-scheme: dark; font-family: system-ui, sans-serif; }
+body { margin: 0; background: #0b1020; color: #edf2ff; }
+main { max-width: 960px; margin: 3rem auto; padding: 0 1.25rem; }
+h1 { margin-bottom: .4rem; }
+p { color: #bac6e2; line-height: 1.5; }
+  label { display: block; margin: 1.5rem 0 .5rem; font-weight: 600; }
+audio { display: block; width: 100%; margin: 1rem 0; }
+canvas { width: 100%; height: auto; display: block; border: 1px solid #384468; border-radius: 12px; background: #111a31; }
+</style>
+</head>
+  <body>
+  <main>
+  <h1>Audio Visualizer Demo</h1>
+<p>Choose an audio file and press play to see its frequency spectrum. Files stay in your browser.</p>
+  <label for="file">Audio file</label>
+  <input id="file" type="file" accept="audio/*">
+  <audio id="player" controls></audio>
+  <p id="status" aria-live="polite">No file selected.</p>
+<canvas id="spectrum" width="960" height="300" role="img" aria-label="Audio frequency spectrum"></canvas>
+  <noscript>This demo requires JavaScript.</noscript>
+</main>
+<script>
+const fileInput = document.getElementById('file');
+const audio = document.getElementById('player');
+const message = document.getElementById('status');
+const canvas = document.getElementById('spectrum');
+const context = canvas.getContext('2d');
+let url, audioContext, analyser, data, frame;
+fileInput.addEventListener('change', () => {
+  const file = fileInput.files[0];
+  if (!file) return;
+  audio.pause();
+  if (url) URL.revokeObjectURL(url);
+  url = URL.createObjectURL(file);
+  audio.src = url;
+  message.textContent = 'Selected: ' + file.name;
+});
+audio.addEventListener('play', async () => {
+  try {
+    if (!audioContext) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) throw new Error('Web Audio is not supported.');
+      audioContext = new AudioCtx();
+      const source = audioContext.createMediaElementSource(audio);
+      analyser = audioContext.createAnalyser();
+      analyser.fftSize = 256;
+      data = new Uint8Array(analyser.frequencyBinCount);
+      source.connect(analyser);
+      analyser.connect(audioContext.destination);
+    }
+    await audioContext.resume();
+    cancelAnimationFrame(frame);
+    draw();
+  } catch (error) {
+    message.textContent = 'Visualizer unavailable: ' + error.message;
+  }
+});
+function draw() {
+  analyser.getByteFrequencyData(data);
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  const step = canvas.width / data.length;
+  for (let i = 0; i < data.length; i++) {
+    const height = data[i] / 255 * canvas.height;
+    context.fillStyle = 'hsl(' + (190 + i * 1.2) + ', 80%, 60%)';
+    context.fillRect(i * step, canvas.height - height, Math.max(1, step - 2), height);
+  }
+  if (!audio.paused) frame = requestAnimationFrame(draw);
+}
+audio.addEventListener('pause', () => cancelAnimationFrame(frame));
+audio.addEventListener('error', () => { message.textContent = 'This file could not be played.'; });
+window.addEventListener('beforeunload', () => { if (url) URL.revokeObjectURL(url); });
+</script>
+</body>
+</html>
